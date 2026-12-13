@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: job_queue
+      POSTGRES_PASSWORD: job_queue
+      POSTGRES_DB: job_queue
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U job_queue"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    ports:
+      - "8001:8001"
+    environment:
+      PORT: "8001"
+      PGX_DATABASE_URL: "postgres://job_queue:job_queue@postgres:5432/job_queue?sslmode=disable"
+      GORM_DATABASE_URL: "host=postgres user=job_queue password=job_queue dbname=job_queue port=5432 sslmode=disable"
+      NUM_WORKERS: "5"
+      LEASE_TTL: "30s"
+      POLL_INTERVAL: "500ms"
+      RECOVERY_INTERVAL: "15s"
+      DEFAULT_MAX_RETRIES: "3"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+  grafana_data:
